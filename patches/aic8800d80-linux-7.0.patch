@@ -1,0 +1,392 @@
+diff -ru '--exclude=*.o' '--exclude=*.ko' '--exclude=*.cmd' '--exclude=*.mod*' '--exclude=Module.symvers' '--exclude=modules.order' orig/aicwf_pcie.c aic8800d80-6.4.3/aicwf_pcie.c
+--- orig/aicwf_pcie.c	2026-11-28 13:49:04.572466518 +0800
++++ aic8800d80-6.4.3/aicwf_pcie.c	2026-11-28 13:40:51.000000000 +0800
+@@ -23,7 +23,9 @@
+ static const struct pci_device_id aic8820_pci_ids[] = {
+     {PCI_DEVICE(AIC8800D80_PCI_VENDOR_ID,AIC8800D80_PCI_DEVICE_ID)},
+     {PCI_DEVICE(AIC8800D80X2_PCI_VENDOR_ID,AIC8800D80X2_PCI_DEVICE_ID)},
++    { }
+ };
++MODULE_DEVICE_TABLE(pci, aic8820_pci_ids);
+ 
+ #ifdef CONFIG_WS
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 0, 0)
+@@ -186,7 +188,7 @@
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
+ 		struct aic_pci_dev *pcidev = (struct aic_pci_dev *) data;
+ #else
+-		struct aic_pci_dev *pcidev = from_timer(pcidev, t, netif_timer);
++		struct aic_pci_dev *pcidev = container_of(t, typeof(*pcidev), netif_timer);
+ #endif
+ 
+ 	if (!work_pending(&pcidev->netif_work))
+@@ -242,7 +244,7 @@
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
+ 	struct aic_pci_dev *pcidev = (struct aic_pci_dev *) data;
+ #else
+-	struct aic_pci_dev *pcidev = from_timer(pcidev, t, tp_ctrl_timer);
++	struct aic_pci_dev *pcidev = container_of(t, typeof(*pcidev), tp_ctrl_timer);
+ #endif
+ 
+ 	if (!work_pending(&pcidev->tp_ctrl_work))
+@@ -602,7 +604,7 @@
+ 				adev->len0 = pci_resource_len  (adev->pdev, 0);
+ 				adev->map0 = ioremap(adev->bar0, adev->len0);
+ 				#else
+-				pci_read_config_dword (adev->pdev, 0x10, &(adev->bar0));
++				adev->bar0 = pci_resource_start(adev->pdev, 0);
+ 				adev->len0 = pci_resource_len(adev->pdev, 0);
+ 				if(!(adev->map0 = (u8 *)pci_ioremap_bar(adev->pdev, 0))) {
+ 					dev_err(&(pci_dev->dev), "pci_ioremap_bar0 failed\n");
+@@ -933,12 +935,12 @@
+ 	}
+ 
+ #ifdef CONFIG_TEMP_CONTROL
+-		del_timer_sync(&rwnx_hw->pcidev->tp_ctrl_timer);
++		timer_shutdown_sync(&rwnx_hw->pcidev->tp_ctrl_timer);
+ 		cancel_work_sync(&rwnx_hw->pcidev->tp_ctrl_work);
+ 	
+ 		mod_timer(&rwnx_hw->pcidev->tp_ctrl_timer, jiffies + msecs_to_jiffies(TEMP_GET_INTERVAL));
+ 	
+-		del_timer_sync(&rwnx_hw->pcidev->netif_timer);
++		timer_shutdown_sync(&rwnx_hw->pcidev->netif_timer);
+ 		cancel_work_sync(&rwnx_hw->pcidev->netif_work);
+ #endif
+ 
+@@ -1052,14 +1054,14 @@
+ 		g_rwnx_plat->pcidev->tm_start = 0;
+ 		if (timer_pending(&g_rwnx_plat->pcidev->tp_ctrl_timer)) {
+ 			AICWFDBG(LOGINFO, "%s del tp_ctrl_timer\n", __func__);
+-			del_timer_sync(&g_rwnx_plat->pcidev->tp_ctrl_timer);
++			timer_shutdown_sync(&g_rwnx_plat->pcidev->tp_ctrl_timer);
+ 		}
+ 		spin_unlock_bh(&g_rwnx_plat->pcidev->tm_lock);
+ 		cancel_work_sync(&g_rwnx_plat->pcidev->tp_ctrl_work);
+ 
+ 		if (timer_pending(&g_rwnx_plat->pcidev->netif_timer)) {
+ 			AICWFDBG(LOGINFO, "%s del netif_timer\n", __func__);
+-			del_timer_sync(&g_rwnx_plat->pcidev->netif_timer);
++			timer_shutdown_sync(&g_rwnx_plat->pcidev->netif_timer);
+ 		}
+ 		cancel_work_sync(&g_rwnx_plat->pcidev->netif_work);
+ #endif
+diff -ru '--exclude=*.o' '--exclude=*.ko' '--exclude=*.cmd' '--exclude=*.mod*' '--exclude=Module.symvers' '--exclude=modules.order' orig/aicwf_sdio.c aic8800d80-6.4.3/aicwf_sdio.c
+--- orig/aicwf_sdio.c	2026-11-28 13:49:04.572506177 +0800
++++ aic8800d80-6.4.3/aicwf_sdio.c	2026-11-28 13:40:51.000000000 +0800
+@@ -1588,7 +1588,7 @@
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
+ 	struct aic_sdio_dev *sdiodev = (struct aic_sdio_dev *) data;
+ #else
+-	struct aic_sdio_dev *sdiodev = from_timer(sdiodev, t, timer);
++	struct aic_sdio_dev *sdiodev = container_of(t, typeof(*sdiodev), timer);
+ #endif
+ 
+ 	if (sdiodev->bus_if->state == BUS_DOWN_ST) {
+@@ -1772,7 +1772,7 @@
+ 	spin_lock_bh(&sdiodev->pwrctl_lock);
+ 	if (!duration) {
+ 		if (timer_pending(&sdiodev->timer))
+-			del_timer_sync(&sdiodev->timer);
++			timer_shutdown_sync(&sdiodev->timer);
+ 	} else {
+ 		sdiodev->active_duration = duration;
+ 		timeout = msecs_to_jiffies(sdiodev->active_duration);
+diff -ru '--exclude=*.o' '--exclude=*.ko' '--exclude=*.cmd' '--exclude=*.mod*' '--exclude=Module.symvers' '--exclude=modules.order' orig/aicwf_tcp_ack.c aic8800d80-6.4.3/aicwf_tcp_ack.c
+--- orig/aicwf_tcp_ack.c	2026-11-28 13:49:04.572585265 +0800
++++ aic8800d80-6.4.3/aicwf_tcp_ack.c	2026-11-28 13:40:51.000000000 +0800
+@@ -115,7 +115,7 @@
+ 		drop_msg = NULL;
+ 
+ 		write_seqlock_bh(&ack_m->ack_info[i].seqlock);
+-		del_timer(&ack_m->ack_info[i].timer);
++		timer_delete(&ack_m->ack_info[i].timer);
+ 		drop_msg = ack_m->ack_info[i].msgbuf;
+ 		ack_m->ack_info[i].msgbuf = NULL;
+ 		write_sequnlock_bh(&ack_m->ack_info[i].seqlock);
+@@ -388,7 +388,7 @@
+ 				//printk("%lx \n",ack_info->msgbuf);
+ 				drop_msg = ack_info->msgbuf;
+ 				ack_info->msgbuf = NULL;
+-				del_timer(&ack_info->timer);
++				timer_delete(&ack_info->timer);
+ 			}else{
+ 				//printk("msgbuf is NULL \n");
+ 			}
+@@ -422,7 +422,7 @@
+ 				   atomic_read(&ack_m->max_drop_cnt)))) {
+ 			ack_info->drop_cnt = 0;
+ 			ack_info->in_send_msg = new_msgbuf;
+-			del_timer(&ack_info->timer);
++			timer_delete(&ack_info->timer);
+ 		} else {
+ 			ret = 1;
+ 			ack_info->msgbuf = new_msgbuf;
+@@ -486,7 +486,7 @@
+ 			ack_info->drop_cnt = 0;
+ 			//send_msg = new_msgbuf;
+ 			ack_info->in_send_msg = new_msgbuf;
+-			del_timer(&ack_info->timer);
++			timer_delete(&ack_info->timer);
+ 			if(drop_msg) {
+ 			write_seqlock_bh(&rwnx_hw->txdata_reserved_seqlock);
+ 			rwnx_hw->txdata_reserved--;
+diff -ru '--exclude=*.o' '--exclude=*.ko' '--exclude=*.cmd' '--exclude=*.mod*' '--exclude=Module.symvers' '--exclude=modules.order' orig/rwnx_gki.c aic8800d80-6.4.3/rwnx_gki.c
+--- orig/rwnx_gki.c	2026-11-28 13:49:04.573195812 +0800
++++ aic8800d80-6.4.3/rwnx_gki.c	2026-11-28 13:40:51.000000000 +0800
+@@ -48,7 +48,7 @@
+ }
+ 
+ bool rwnx_cfg80211_rx_spurious_frame(struct net_device *dev,
+-				const u8 *addr, gfp_t gfp)
++				const u8 *addr, gfp_t gfp, -1, GFP_ATOMIC)
+ {
+ 	struct wireless_dev *wdev = dev->ieee80211_ptr;
+ 	bool ret;
+@@ -63,7 +63,7 @@
+ }
+ 
+ bool rwnx_cfg80211_rx_unexpected_4addr_frame(struct net_device *dev,
+-				const u8 *addr, gfp_t gfp)
++				const u8 *addr, gfp_t gfp, -1, GFP_ATOMIC)
+ {
+ 	struct wireless_dev *wdev = dev->ieee80211_ptr;
+ 	bool ret;
+diff -ru '--exclude=*.o' '--exclude=*.ko' '--exclude=*.cmd' '--exclude=*.mod*' '--exclude=Module.symvers' '--exclude=modules.order' orig/rwnx_gki.h aic8800d80-6.4.3/rwnx_gki.h
+--- orig/rwnx_gki.h	2026-11-28 13:49:04.573208130 +0800
++++ aic8800d80-6.4.3/rwnx_gki.h	2026-11-28 13:40:51.000000000 +0800
+@@ -9,10 +9,10 @@
+ 
+ 
+ bool rwnx_cfg80211_rx_spurious_frame(struct net_device *dev,
+-				const u8 *addr, gfp_t gfp);
++				const u8 *addr, gfp_t gfp, -1, GFP_ATOMIC);
+ 
+ bool rwnx_cfg80211_rx_unexpected_4addr_frame(struct net_device *dev,
+-				const u8 *addr, gfp_t gfp);
++				const u8 *addr, gfp_t gfp, -1, GFP_ATOMIC);
+ 
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 0, 0))
+ void rwnx_cfg80211_notify_new_peer_candidate(struct net_device *dev, const u8 *addr,
+diff -ru '--exclude=*.o' '--exclude=*.ko' '--exclude=*.cmd' '--exclude=*.mod*' '--exclude=Module.symvers' '--exclude=modules.order' orig/rwnx_main.c aic8800d80-6.4.3/rwnx_main.c
+--- orig/rwnx_main.c	2026-11-28 13:49:04.573237462 +0800
++++ aic8800d80-6.4.3/rwnx_main.c	2026-11-28 13:40:51.000000000 +0800
+@@ -1759,7 +1759,7 @@
+ 	rwnx_vif = (struct rwnx_vif *)data;
+ 	rwnx_hw = rwnx_vif->rwnx_hw;
+ 	#else
+-	rwnx_hw = from_timer(rwnx_hw, t, p2p_alive_timer);
++	rwnx_hw = container_of(t, typeof(*rwnx_hw), p2p_alive_timer);
+ 	rwnx_vif = rwnx_hw->p2p_dev_vif;
+ 	#endif
+ 
+@@ -1982,7 +1982,7 @@
+ 	rwnx_vif = (struct rwnx_vif *)data;
+ 	rwnx_hw = rwnx_vif->rwnx_hw;
+ #else
+-	rwnx_hw = from_timer(rwnx_hw, t, pwrloss_timer);
++	rwnx_hw = container_of(t, typeof(*rwnx_hw), pwrloss_timer);
+ #endif
+ 	if (!work_pending(&rwnx_hw->pwrloss_work))
+ 		schedule_work(&rwnx_hw->pwrloss_work);
+@@ -2364,7 +2364,7 @@
+ 	if (rwnx_vif == rwnx_hw->p2p_dev_vif) {
+ 		rwnx_hw->is_p2p_alive = 0;
+ 		if (timer_pending(&rwnx_hw->p2p_alive_timer)) {
+-			del_timer_sync(&rwnx_hw->p2p_alive_timer);
++			timer_shutdown_sync(&rwnx_hw->p2p_alive_timer);
+ 		}
+ 
+ 		if (rwnx_vif->up) {
+@@ -3631,7 +3631,7 @@
+ 	rwnx_vif->ap.start = false;
+ 	aicwf_nl_hook_deinit(rwnx_vif->ap.band, rwnx_vif->rwnx_hw->iface_idx);
+ 	if (timer_pending(&rwnx_vif->steer_timer))
+-		del_timer_sync(&rwnx_vif->steer_timer);
++		timer_shutdown_sync(&rwnx_vif->steer_timer);
+ 	cancel_work_sync(&rwnx_vif->steer_work);
+ #if 0
+ 	flush_workqueue(rwnx_vif->rsp_wq);
+@@ -3671,6 +3671,7 @@
+  * configured at firmware level.
+  */
+ static int rwnx_cfg80211_set_monitor_channel(struct wiphy *wiphy,
++					   struct net_device *dev,
+ 											 struct cfg80211_chan_def *chandef)
+ {
+ 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+@@ -3725,7 +3726,7 @@
+ 
+ int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy,
+                                              struct cfg80211_chan_def *chandef){
+-    return rwnx_cfg80211_set_monitor_channel(wiphy, chandef);
++    return rwnx_cfg80211_set_monitor_channel(wiphy, NULL, chandef);
+ }
+ 
+ /**
+@@ -3781,7 +3782,7 @@
+  *	have changed. The actual parameter values are available in
+  *	struct wiphy. If returning an error, no value should be changed.
+  */
+-static int rwnx_cfg80211_set_wiphy_params(struct wiphy *wiphy, u32 changed)
++static int rwnx_cfg80211_set_wiphy_params(struct wiphy *wiphy, int link_id, u32 changed)
+ {
+ 	return 0;
+ }
+@@ -3794,7 +3795,7 @@
+  *	always be %NULL unless the driver supports per-vif TX power
+  *	(as advertised by the nl80211 feature flag.)
+  */
+-static int rwnx_cfg80211_set_tx_power(struct wiphy *wiphy, struct wireless_dev *wdev,
++static int rwnx_cfg80211_set_tx_power(struct wiphy *wiphy, struct wireless_dev *wdev, int link_id,
+ 									  enum nl80211_tx_power_setting type, int mbm)
+ {
+ 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+@@ -3826,6 +3827,7 @@
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 8, 0)
+  struct wireless_dev *wdev,
+ #endif
++	int radio_idx, unsigned int link_id,
+ 	int *mbm)
+ {
+     #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 8, 0)
+@@ -4136,7 +4138,7 @@
+ 
+ 	if (rwnx_vif->vif_index == rwnx_hw->monitor_vif) {
+ 		//retrieve channel from firmware
+-		rwnx_cfg80211_set_monitor_channel(wiphy, NULL);
++		rwnx_cfg80211_set_monitor_channel(wiphy, NULL, NULL);
+ 	}
+ 
+ 	//Check if channel context is valid
+@@ -6197,7 +6199,7 @@
+ 		list_for_each_entry(defrag_ctrl, &rwnx_hw->defrag_list, list) {
+ 			list_del_init(&defrag_ctrl->list);
+ 			if (timer_pending(&defrag_ctrl->defrag_timer))
+-				del_timer_sync(&defrag_ctrl->defrag_timer);
++				timer_shutdown_sync(&defrag_ctrl->defrag_timer);
+ 			dev_kfree_skb(defrag_ctrl->skb);
+ 			kfree(defrag_ctrl);
+ 		}
+@@ -6206,7 +6208,7 @@
+ 
+ #ifdef CONFIG_DYNAMIC_PWR
+ 	if(timer_pending(&rwnx_hw->pwrloss_timer)){
+-		del_timer_sync(&rwnx_hw->pwrloss_timer);}
++		timer_shutdown_sync(&rwnx_hw->pwrloss_timer);}
+ 	cancel_work_sync(&rwnx_hw->pwrloss_work);
+ #endif
+ 
+diff -ru '--exclude=*.o' '--exclude=*.ko' '--exclude=*.cmd' '--exclude=*.mod*' '--exclude=Module.symvers' '--exclude=modules.order' orig/rwnx_msg_tx.c aic8800d80-6.4.3/rwnx_msg_tx.c
+--- orig/rwnx_msg_tx.c	2026-11-28 13:49:04.573381011 +0800
++++ aic8800d80-6.4.3/rwnx_msg_tx.c	2026-11-28 13:40:51.000000000 +0800
+@@ -320,7 +320,7 @@
+ 
+ 	//RWNX_DBG(RWNX_FN_ENTRY_STR);
+     AICWFDBG(LOGTRACE, "%s (%d)%s reqcfm:%d in_irq:%d in_softirq:%d in_atomic:%d\r\n",
+-    __func__, reqid, RWNX_ID2STR(reqid), reqcfm, (int)in_irq(), (int)in_softirq(), (int)in_atomic());
++    __func__, reqid, RWNX_ID2STR(reqid), reqcfm, (int)in_hardirq(), (int)in_softirq(), (int)in_atomic());
+ 
+ 
+ #ifdef AICWF_USB_SUPPORT
+@@ -452,7 +452,7 @@
+ 
+ //	RWNX_DBG(RWNX_FN_ENTRY_STR);
+     printk("%s (%d)%s reqcfm:%d in_irq:%d in_softirq:%d in_atomic:%d\r\n",
+-    __func__, reqid, RWNX_ID2STR(reqid), reqcfm, (int)in_irq(), (int)in_softirq(), (int)in_atomic());
++    __func__, reqid, RWNX_ID2STR(reqid), reqcfm, (int)in_hardirq(), (int)in_softirq(), (int)in_atomic());
+ 
+ #ifdef AICWF_SDIO_SUPPORT
+ 	rwnx_pm_stay_awake(rwnx_hw->sdiodev);
+diff -ru '--exclude=*.o' '--exclude=*.ko' '--exclude=*.cmd' '--exclude=*.mod*' '--exclude=Module.symvers' '--exclude=modules.order' orig/rwnx_rx.c aic8800d80-6.4.3/rwnx_rx.c
+--- orig/rwnx_rx.c	2026-11-28 13:49:04.573576249 +0800
++++ aic8800d80-6.4.3/rwnx_rx.c	2026-11-28 13:41:00.000000000 +0800
+@@ -1667,7 +1667,7 @@
+         hdr = (struct ieee80211_hdr *)(skb->data + msdu_offset);
+         rwnx_vif = rwnx_rx_get_vif(rwnx_hw, hw_rxhdr->flags_vif_idx);
+         if (rwnx_vif) {
+-            cfg80211_rx_spurious_frame(rwnx_vif->ndev, hdr->addr2, GFP_ATOMIC);
++            cfg80211_rx_spurious_frame(rwnx_vif->ndev, hdr->addr2, -1, GFP_ATOMIC);
+         }
+         rwnx_ipc_buf_e2a_sync_back(rwnx_hw, ipc_buf, sync_len);
+         rwnx_ipc_rxbuf_repush(rwnx_hw, ipc_buf);
+@@ -1715,7 +1715,7 @@
+ 
+                 if (hw_rxhdr->flags_is_4addr && !rwnx_vif->use_4addr) {
+                     cfg80211_rx_unexpected_4addr_frame(rwnx_vif->ndev,
+-                                                       sta->mac_addr, GFP_ATOMIC);
++                                                       sta->mac_addr, -1, GFP_ATOMIC);
+                 }
+             }
+ 
+@@ -1906,7 +1906,7 @@
+ 	preorder_ctrl->enable = false;
+ 	spin_unlock_irqrestore(&preorder_ctrl->reord_list_lock, flags);
+ 	if (timer_pending(&preorder_ctrl->reord_timer))
+-		ret = del_timer_sync(&preorder_ctrl->reord_timer);
++		ret = timer_shutdown_sync(&preorder_ctrl->reord_timer);
+ 	cancel_work_sync(&preorder_ctrl->reord_timer_work);
+ 
+ 	return 0;
+@@ -1937,7 +1937,7 @@
+ 		}
+ 		spin_unlock_irqrestore(&preorder_ctrl->reord_list_lock, flags);
+ 		if (timer_pending(&preorder_ctrl->reord_timer)) {
+-			ret = del_timer_sync(&preorder_ctrl->reord_timer);
++			ret = timer_shutdown_sync(&preorder_ctrl->reord_timer);
+ 		}
+ 		cancel_work_sync(&preorder_ctrl->reord_timer_work);
+ 	}
+@@ -2122,7 +2122,7 @@
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
+ 	struct reord_ctrl *preorder_ctrl = (struct reord_ctrl *)data;
+ #else
+-	struct reord_ctrl *preorder_ctrl = from_timer(preorder_ctrl, t, reord_timer);
++	struct reord_ctrl *preorder_ctrl = container_of(t, typeof(*preorder_ctrl), reord_timer);
+ #endif
+ 
+ #if 0
+@@ -2269,7 +2269,7 @@
+ 		}
+ 	} else {
+ 	if (timer_pending(&preorder_ctrl->reord_timer)) {
+-			ret = del_timer(&preorder_ctrl->reord_timer);
++			ret = timer_delete(&preorder_ctrl->reord_timer);
+ 	}
+ 	}
+ 	
+@@ -2371,7 +2371,7 @@
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
+ 	defrag_ctrl = (struct defrag_ctrl_info *)data;
+ #else
+-	defrag_ctrl = from_timer(defrag_ctrl, t, defrag_timer);
++	defrag_ctrl = container_of(t, typeof(*defrag_ctrl), defrag_timer);
+ #endif
+ 
+ 	printk("%s:%p\r\n", __func__, defrag_ctrl);
+@@ -2543,7 +2543,7 @@
+ 		hdr = (struct ieee80211_hdr *)(skb->data + msdu_offset);
+ 		rwnx_vif = rwnx_rx_get_vif(rwnx_hw, hw_rxhdr->flags_vif_idx);
+ 		if (rwnx_vif) {
+-			rwnx_cfg80211_rx_spurious_frame(rwnx_vif->ndev, hdr->addr2, GFP_ATOMIC);
++			rwnx_cfg80211_rx_spurious_frame(rwnx_vif->ndev, hdr->addr2, -1, GFP_ATOMIC);
+ 		}
+ 		goto end;
+ 	}
+@@ -2848,7 +2848,7 @@
+ 							skb_tmp = defrag_info->skb;
+ 							list_del_init(&defrag_info->list);
+ 							if (timer_pending(&defrag_info->defrag_timer)) {
+-								ret = del_timer(&defrag_info->defrag_timer);
++								ret = timer_delete(&defrag_info->defrag_timer);
+ 							}
+ 							kfree(defrag_info);
+ 							spin_unlock_bh(&rwnx_hw->defrag_lock);
+@@ -2901,7 +2901,7 @@
+ 				if (hw_rxhdr->flags_is_4addr && !rwnx_vif->use_4addr) {
+ 					printk("aicwf: 4addr flag error\n");
+ 					rwnx_cfg80211_rx_unexpected_4addr_frame(rwnx_vif->ndev,
+-													   sta->mac_addr, GFP_ATOMIC);
++													   sta->mac_addr, -1, GFP_ATOMIC);
+ 				}
+ 			}
+ 
